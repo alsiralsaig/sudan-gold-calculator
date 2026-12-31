@@ -1,3 +1,4 @@
+import { expenseBelongsToPartner } from './expensePartner';
 import { Expense, GoldRates, Partner, Purchase, Sale } from '../types';
 import { K21_FINENESS, purityToFineness, toK21Ratio, unitsToK21 } from './purity';
 
@@ -360,7 +361,7 @@ export function partnerShares(
 
   return activePartners.map((partner) => {
     const profitShare = (netProfit * (partner.profitPercent || 0)) / 100;
-    const partnerExpenses = allExpenses.filter((e) => e.target === partner.name);
+    const partnerExpenses = allExpenses.filter((e) => expenseBelongsToPartner(e, partner));
     const privExp = partnerExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
     const genExp = generalAllocation[partner.name] || 0;
     return {
