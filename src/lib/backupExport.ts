@@ -1,55 +1,38 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { webcrypto } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { encryptBackup, logicalDigest, validBackupAdminKey, MAX_BACKUP_BYTES } from '../src/lib/backupExport';
+import { createCipheriv, createHash, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 
-const password = 'test-password-not-a-real-user-secret';
-const key = 'x'.repeat(40);
-const asBuffer = (s: string) => Uint8Array.from(Buffer.from(s, 'base64')).buffer;
-async function decrypt(envelope: Awaited<ReturnType<typeof encryptBackup>>, pass: string) {
-  const material = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-  const derived = await webcrypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: asBuffer(envelope.salt), iterations: envelope.iterations }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  return webcrypto.subtle.decrypt({ name: 'AES-GCM', iv: asBuffer(envelope.iv), tagLength: 128 }, derived, asBuffer(envelope.ciphertext));
+const derive = promisify(pbkdf2);
+export const BACKUP_FORMAT = 'gold-encrypted-backup';
+export const BACKUP_ITERATIONS = 600000;
+export const MAX_BACKUP_BYTES = 2 * 1024 * 1024;
+
+export function validBackupAdminKey(input: unknown, expected: string | undefined): boolean {
+  if (!expected || expected.length < 32 || typeof input !== 'string' || input.length > 1024) return false;
+  return timingSafeEqual(createHash('sha256').update(input).digest(), createHash('sha256').update(expected).digest());
 }
-test('export disabled without separate long admin key; rejects wrong key', () => {
-  assert.equal(validBackupAdminKey(key, undefined), false);
-  assert.equal(validBackupAdminKey('short', 'short'), false);
-  assert.equal(validBackupAdminKey('wrong', key), false);
-  assert.equal(validBackupAdminKey(key, key), true);
-  assert.equal(validBackupAdminKey({}, key), false);
-});
-test('server encryption round-trips through browser-compatible WebCrypto; credentials absent from envelope', async () => {
-  const data = { tables: { app_users: [{ password_hash: 'synthetic-hash', email: 'test@example.invalid' }] } };
-  const envelope = await encryptBackup(data, password);
-  const plain = await decrypt(envelope, password);
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(plain)), data);
-  assert.ok(!JSON.stringify(envelope).includes('synthetic-hash'));
-  assert.ok(!JSON.stringify(envelope).includes('test@example.invalid'));
-  await assert.rejects(() => decrypt(envelope, 'wrong-password-at-least-16'));
-});
-test('backup envelope detects corrupted ciphertext', async () => {
-  const envelope = await encryptBackup({ data: 'sample' }, password);
-  const bytes = Buffer.from(envelope.ciphertext, 'base64'); bytes[0] ^= 1;
-  await assert.rejects(() => decrypt({ ...envelope, ciphertext: bytes.toString('base64') }, password));
-});
-test('rejects short passwords and oversized plaintext before generating a backup', async () => {
-  await assert.rejects(() => encryptBackup({}, 'short'), /PASSWORD_LENGTH/);
-  await assert.rejects(() => encryptBackup('x'.repeat(MAX_BACKUP_BYTES), password), /BACKUP_TOO_LARGE/);
-});
-test('stable-read fingerprint ignores object key order but detects row changes', () => {
-  assert.equal(logicalDigest({ b: 2, a: 1 }), logicalDigest({ a: 1, b: 2 }));
-  assert.notEqual(logicalDigest([{ a: 1 }]), logicalDigest([{ a: 2 }]));
-});
-test('route safety invariants: POST only, session + admin gate, same-origin, read-only and non-cacheable', () => {
-  const source = readFileSync(new URL('../src/app/api/admin/backup/route.ts', import.meta.url), 'utf8');
-  assert.ok(source.includes('await currentUserId()'));
-  assert.ok(source.includes('validBackupAdminKey(body.adminKey'));
-  assert.ok(source.includes("request.headers.get('origin')"));
-  assert.ok(source.includes("'Cache-Control': 'no-store, private'"));
-  assert.ok(source.includes('logicalDigest(first) !== logicalDigest(second)'));
-  assert.ok(!/export async function (GET|PUT|DELETE)/.test(source));
-  assert.ok(!/\.(insert|upsert|update|delete|rpc)\(/.test(source));
-  assert.ok(!source.includes('console.log'));
-});
 
+export function logicalDigest(value: unknown): string {
+  // Canonicalize JSON object key order; array order is supplied by primary-key order.
+  const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v;
+  return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+}
+
+export async function encryptBackup(value: unknown, password: string) {
+  if (typeof password !== 'string' || password.length < 16 || password.length > 1024) throw new Error('PASSWORD_LENGTH');
+  const plain = Buffer.from(JSON.stringify(value), 'utf8');
+  if (plain.length > MAX_BACKUP_BYTES) throw new Error('BACKUP_TOO_LARGE');
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const key = await derive(password, salt, BACKUP_ITERATIONS, 32, 'sha256');
+  try {
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    return {
+      format: BACKUP_FORMAT, version: 1,
+      kdf: 'PBKDF2-SHA256', iterations: BACKUP_ITERATIONS,
+      cipher: 'AES-256-GCM', salt: salt.toString('base64'), iv: iv.toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+    };
+  } finally { key.fill(0); plain.fill(0); }
+}
