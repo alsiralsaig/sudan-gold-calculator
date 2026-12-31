@@ -1,3 +1,4 @@
+import { resolveExpensePartner } from '../../core/expensePartner';
 import React, { useState, useMemo } from 'react';
 import {
   TrendingDown,
@@ -62,7 +63,7 @@ export const ExpensesScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [targetType, setTargetType] = useState<'عام' | 'خاص'>('عام');
-  const [selectedPartner, setSelectedPartner] = useState<string>(partners[0]?.name || 'السر الصائغ');
+  const [selectedPartner, setSelectedPartner] = useState<string>(partners.find(p => !p.archived)?.id || '');
   /** الشركاء الذين يتحمّلون المنصرف العام — لو فاضي يتوزّع على الكل بنسب الربح */
   const [generalPartnerNames, setGeneralPartnerNames] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
@@ -82,7 +83,7 @@ export const ExpensesScreen: React.FC = () => {
     setName('');
     setAmount('');
     setTargetType('عام');
-    setSelectedPartner(partners[0]?.name || '');
+    setSelectedPartner(partners.find(p => !p.archived)?.id || '');
     setGeneralPartnerNames([]);
     setNotes('');
     setIsLoanMode(false);
@@ -99,7 +100,7 @@ export const ExpensesScreen: React.FC = () => {
     setAmount(String(exp.amount));
     const isPublic = !exp.target || exp.target === 'عام';
     setTargetType(isPublic ? 'عام' : 'خاص');
-    setSelectedPartner(!isPublic ? exp.target : (partners[0]?.name || ''));
+    setSelectedPartner(!isPublic ? (resolveExpensePartner(exp, partners)?.id || '') : (partners.find(p => !p.archived)?.id || ''));
     setGeneralPartnerNames(isPublic ? (exp.partnerNames || []) : []);
     setNotes(exp.notes || '');
     setIsLoanMode(false);
@@ -125,7 +126,13 @@ export const ExpensesScreen: React.FC = () => {
       return;
     }
 
-    const actualTarget = targetType === 'عام' ? 'عام' : (selectedPartner || 'شريك');
+    const owner = partners.find(p => p.id === selectedPartner && !p.archived);
+    if (targetType === 'خاص' && !owner) {
+      alert('اختر الشريك صراحةً لإعادة ربط هذا المصروف؛ لم يتم الحفظ.');
+      return;
+    }
+    const actualTarget = targetType === 'عام' ? 'عام' : owner!.name;
+    const partnerId = targetType === 'عام' ? undefined : owner!.id;
     // المنصرف العام: الشركاء المحددين بالاسم — لو ما فيش → يتوزّع على الكل بنسب الربح
     const generalNames =
       targetType === 'عام'
@@ -141,6 +148,7 @@ export const ExpensesScreen: React.FC = () => {
           amount: parseFloat(amount) || existing.amount,
           category: targetType === 'عام' ? 'منصرفات عامة' : 'مسحوبات شريك',
           target: actualTarget,
+          partnerId,
           partnerNames: generalNames,
           notes: notes.trim(),
           updatedAt: new Date().toISOString(),
@@ -157,6 +165,7 @@ export const ExpensesScreen: React.FC = () => {
       amount: parseFloat(amount) || 0,
       category: targetType === 'عام' ? 'منصرفات عامة' : 'مسحوبات شريك',
       target: actualTarget,
+      partnerId,
       partnerNames: generalNames,
       notes: notes.trim(),
     });
@@ -770,8 +779,9 @@ export const ExpensesScreen: React.FC = () => {
                     onChange={(e) => setSelectedPartner(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white text-xs focus:border-cyan-400 focus:outline-none"
                   >
+                    <option value="" disabled>اختر الشريك لإثبات الربط</option>
                     {partners.filter((p) => !p.archived).map((p) => (
-                      <option key={p.id} value={p.name}>
+                      <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))}
