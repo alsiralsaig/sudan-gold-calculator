@@ -1,3 +1,4 @@
+import { expenseBelongsToPartner } from '../../core/expensePartner';
 import React, { useState } from 'react';
 import {
   Users,
@@ -257,7 +258,7 @@ export const PartnersScreen: React.FC = () => {
            * أي مصروف بيانُه نفس اسم الشريك، وهو بيان لا جهة.
            */
           const partnerExpenses = calcExpenses
-            .filter((e) => e.target === p.name)
+            .filter((e) => expenseBelongsToPartner(e, p))
             .reduce((sum, e) => sum + e.amount, 0);
           // نصيبه من المنصرفات العامة المحدّد عليها اسمه
           const partnerGeneral = generalByPartner[p.name] || 0;
@@ -266,10 +267,10 @@ export const PartnersScreen: React.FC = () => {
 
           // مصادر كل رقم: عشان المستخدم يشوف التفاصيل مش رقم مجهول
           const privateSources = calcExpenses
-            .filter((e) => e.target === p.name && !e.locked)
+            .filter((e) => expenseBelongsToPartner(e, p) && !e.locked)
             .sort((a, b) => (a.date < b.date ? 1 : -1));
-          const archivedOnPartner = expenses.filter((e) => e.archived && e.target === p.name).length;
-          const lockedOnPartner = expenses.filter((e) => e.locked && e.target === p.name).length;
+          const archivedOnPartner = expenses.filter((e) => e.archived && expenseBelongsToPartner(e, p)).length;
+          const lockedOnPartner = expenses.filter((e) => e.locked && expenseBelongsToPartner(e, p)).length;
           const generalSources = generalExpenseSources
             .map((g) => ({ ...g, share: g.byPartner[p.name] || 0 }))
             .filter((g) => g.share > 0);
