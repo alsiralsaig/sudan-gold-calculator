@@ -24,6 +24,7 @@ import {
   RatesMeta,
   Sale,
 } from '../types';
+import { relinkExpensesOnPartnerRename } from '../core/expensePartner';
 import { mergeRecordsWithTombstones } from '../core/merge';
 import { DEFAULT_STORE_NAME, normalizeStoreName } from '../core/branding';
 import { permissionState, pushSupported, subscribeToPush } from '../core/systemNotify';
@@ -1215,6 +1216,11 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updatePartner = (p: Partner) => {
+    const previous = partners.find(item => item.id === p.id);
+    // Do not infer ownership from a duplicate legacy name.
+    if (previous && partners.filter(item => item.name === previous.name).length === 1) {
+      setAllExpenses(prev => relinkExpensesOnPartnerRename(prev, previous, p));
+    }
     setPartners((prev) =>
       prev.map((item) => (item.id === p.id ? { ...p, updatedAt: new Date().toISOString() } : item))
     );
