@@ -111,7 +111,8 @@ export interface Expense {
   date: string;
   amount: number;
   category: string;
-  target: string; // 'عام' or partner name
+  target: string; // 'عام' or partner display name (legacy-compatible)
+  partnerId?: string; // Stable private-expense owner; survives partner renaming
   /**
    * الشركاء الذين يتحمّلون هذا المصروف **العام** بالاسم — مثل المنصرف الخاص.
    * لو فارغ أو غير محدد → يتوزّع على كل الشركاء بنسب الربح.
