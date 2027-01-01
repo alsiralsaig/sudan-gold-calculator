@@ -1,3 +1,4 @@
+import { maintenanceResponse } from '../../../../lib/maintenance';
 import { NextResponse } from 'next/server';
 import { currentUserId } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/db';
@@ -7,6 +8,8 @@ import { MISSING_TABLE_REASON, isMissingTable, isPushConfigured, sendToSubscript
  * إشعار تجريبي لهذا الحساب — للتأكد أن الإشعارات تصل والتطبيق مقفول.
  */
 export async function POST() {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ message: 'غير مسجل الدخول' }, { status: 401 });
   if (!isPushConfigured()) return NextResponse.json({ ok: false, reason: 'unconfigured' });
