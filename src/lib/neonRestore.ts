@@ -1,3 +1,5 @@
+import { productionTargetConnection } from './productionTarget';
+import { databaseProvider } from './databasePolicy';
 import { Client } from 'pg';
 import { logicalDigest } from './backupExport';
 import { migrationConnection, MIGRATION_HOST, normalizedRows, RESTORE_COLUMNS, RESTORE_TABLES, validateSnapshot } from './backupRestore';
@@ -22,8 +24,29 @@ export async function restoreToEmptyNeon(
   snapshot: any,
   makeClient = (config: ReturnType<typeof migrationConnection>) => new Client(config),
 ) {
+  return restoreSnapshotToEmptyTarget(snapshot, migrationConnection(process.env.GOLD_MIGRATION_DATABASE_URL), MIGRATION_HOST, makeClient);
+}
+
+/** Final import is a separate, explicit admin-only operation, never a runtime fallback. */
+export async function restoreToEmptyProductionNeon(
+  snapshot: any,
+  makeClient = (config: ReturnType<typeof productionTargetConnection>) => new Client(config),
+) {
+  if (process.env.GOLD_FINAL_RESTORE_ENABLED !== '1' || databaseProvider() !== 'supabase') {
+    throw new Error('FINAL_RESTORE_DISABLED');
+  }
+  const config = productionTargetConnection(process.env.GOLD_FINAL_RESTORE_DATABASE_URL);
+  return restoreSnapshotToEmptyTarget(snapshot, config, process.env.GOLD_PRODUCTION_DATABASE_HOST!, makeClient);
+}
+
+async function restoreSnapshotToEmptyTarget(
+  snapshot: any,
+  config: ReturnType<typeof migrationConnection>,
+  targetHost: string,
+  makeClient: (config: ReturnType<typeof migrationConnection>) => Client,
+) {
   validateSnapshot(snapshot);
-  const client = makeClient(migrationConnection(process.env.GOLD_MIGRATION_DATABASE_URL));
+  const client = makeClient(config);
   let committed = false;
   try {
     await client.connect();
@@ -59,7 +82,7 @@ export async function restoreToEmptyNeon(
     // A new read after COMMIT confirms visibility; connection errors mean outcome must be checked, not blindly retried.
     const receipt = await client.query('SELECT counts FROM public.gold_migration_receipt WHERE id=1');
     if (!receipt.rows.length) throw new Error('RECEIPT_MISSING');
-    return { host: MIGRATION_HOST, counts: receipt.rows[0].counts, verified: 'transactional-insert-and-full-row-readback', applicationSwitched: false };
+    return { host: targetHost, counts: receipt.rows[0].counts, verified: 'transactional-insert-and-full-row-readback', applicationSwitched: false };
   } catch (error) {
     if (!committed) { try { await client.query('ROLLBACK'); } catch {} }
     if ((error as Error).message === 'TARGET_NOT_EMPTY') throw error;

@@ -1,9 +1,11 @@
 import { databaseProvider } from './databasePolicy';
-import { getNeonPreviewDb } from './neonDb';
+import { getNeonPreviewDb, getNeonProductionDb } from './neonDb';
 import { createClient } from '@supabase/supabase-js';
 
 export function getDb() {
-  if (databaseProvider() === 'neon-preview') return getNeonPreviewDb();
+  const provider = databaseProvider();
+  if (provider === 'neon-preview') return getNeonPreviewDb();
+  if (provider === 'neon-production') return getNeonProductionDb();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Supabase server variables are not configured');
