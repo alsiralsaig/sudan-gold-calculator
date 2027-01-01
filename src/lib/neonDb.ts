@@ -1,3 +1,5 @@
+import { productionTargetConnection } from './productionTarget';
+import { databaseProvider } from './databasePolicy';
 import { Pool, PoolConfig } from 'pg';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { migrationConnection } from './backupRestore';
@@ -126,4 +128,16 @@ export function getNeonPreviewDb(): SupabaseClient<any> {
     pool.on('error',()=>{/* Do not log connection strings or server details. */});
   }
   return createNeonQueryClient((sql,values)=>pool!.query(sql,values)) as unknown as SupabaseClient<any>;
+}
+
+let productionPool: Pool | undefined;
+export function getNeonProductionDb(): SupabaseClient<any> {
+  if (databaseProvider() !== 'neon-production') throw new Error('Production Neon is disabled');
+  // Validate even if a pool already exists; a configuration failure must not select another DB.
+  const config = productionTargetConnection(process.env.GOLD_PRODUCTION_DATABASE_URL);
+  if (!productionPool) {
+    productionPool = new Pool({ ...config, max: 2, idleTimeoutMillis: 10000 } as PoolConfig);
+    productionPool.on('error', () => {});
+  }
+  return createNeonQueryClient((sql, values) => productionPool!.query(sql, values)) as unknown as SupabaseClient<any>;
 }

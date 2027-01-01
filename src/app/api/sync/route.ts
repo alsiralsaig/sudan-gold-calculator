@@ -1,3 +1,4 @@
+import { maintenanceResponse } from '../../../lib/maintenance';
 import { NextResponse } from 'next/server';
 import { currentUserId, isAuthConfigured } from '../../../lib/auth';
 import { ensureSchema, getDb } from '../../../lib/db';
@@ -31,6 +32,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   const blocked = guard();
   if (blocked) return blocked;
   const userId = await currentUserId();

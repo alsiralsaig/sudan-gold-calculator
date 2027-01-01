@@ -1,9 +1,12 @@
+import { maintenanceResponse } from '../../../../lib/maintenance';
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { ensureSchema, getDb } from '../../../../lib/db';
 import { AuthConfigError, hashPassword, isAuthConfigured, setSession } from '../../../../lib/auth';
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   try {
     const { email, password } = await request.json();
     const normalized = String(email || '').trim().toLowerCase();
