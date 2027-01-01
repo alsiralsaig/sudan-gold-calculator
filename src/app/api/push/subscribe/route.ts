@@ -1,97 +1,135 @@
-import { maintenanceResponse } from '../../../../lib/maintenance';
-import { isPreviewEnvironment } from '../../../../lib/databasePolicy';
 import { NextResponse } from 'next/server';
-import { currentUserId } from '../../../../lib/auth';
-import { getDb } from '../../../../lib/db';
-import {
-  MISSING_TABLE_REASON,
-  PushSubscriptionInput,
-  isMissingTable,
-  isPushConfigured,
-  vapidPublicKey,
-} from '../../../../lib/push';
+import { currentUserId } from '../../../lib/auth';
+import { ensureSchema, getDb } from '../../../lib/db';
+import { Branch } from '../../../types';
 
 /**
- * اشتراك الجهاز في إشعارات Web Push.
- *  GET    → المفتاح العام (VAPID) وحالة التهيئة — يستخدمه العميل قبل الاشتراك.
- *  POST   → حفظ/تحديث اشتراك الجهاز.
- *  DELETE → إلغاء اشتراك الجهاز.
+ * جدول الفروع في Supabase.
+ *
+ * - الحِمل الكامل لبيانات الحساب (بما فيه الفروع) يُزامَن عبر /api/sync.
+ * - هذا المسار يحفظ الفروع في جدول `branches` المستقل أيضاً، فيمكن قراءتها
+ *   من لوحة Supabase أو من أي أداة أخرى، ويبقى الجدول مرآةً للفروع المحلية.
+ * - إن لم يكن الجدول موجوداً بعد، يرجع المسار بنجاح مع reason = 'missing-table'
+ *   حتى لا يتعطّل التطبيق (راجع ملف supabase/branches.sql).
  */
 
-export async function GET() {
-  return NextResponse.json({
-    publicKey: vapidPublicKey(),
-    configured: isPushConfigured(),
-  });
+type BranchRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  code: string | null;
+  phone: string | null;
+  address: string | null;
+  receipt_name: string | null;
+  notes: string | null;
+  archived: boolean | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+function toRow(userId: string, b: Branch): BranchRow {
+  return {
+    id: b.id,
+    user_id: userId,
+    name: b.name,
+    code: b.code ?? null,
+    phone: b.phone ?? null,
+    address: b.address ?? null,
+    receipt_name: b.receiptName ?? null,
+    notes: b.notes ?? null,
+    archived: Boolean(b.archived),
+    created_at: b.createdAt ?? null,
+    updated_at: b.updatedAt ?? new Date().toISOString(),
+  };
 }
 
-export async function POST(request: Request) {
-  const maintenance = maintenanceResponse();
-  if (maintenance) return maintenance;
-  if (isPreviewEnvironment()) return NextResponse.json({ ok: false, reason: 'preview-disabled' });
+function fromRow(row: BranchRow): Branch {
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code ?? undefined,
+    phone: row.phone ?? undefined,
+    address: row.address ?? undefined,
+    receiptName: row.receipt_name ?? undefined,
+    notes: row.notes ?? undefined,
+    archived: Boolean(row.archived),
+    createdAt: row.created_at ?? undefined,
+    updatedAt: row.updated_at ?? undefined,
+  };
+}
+
+/** رسائل الخطأ التي تعني أن الجدول غير منشأ بعد */
+function isMissingTable(message?: string): boolean {
+  if (!message) return false;
+  return (
+    message.includes('does not exist') ||
+    message.includes('schema cache') ||
+    message.includes('Could not find the table')
+  );
+}
+
+export async function GET() {
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ message: 'غير مسجل الدخول' }, { status: 401 });
-
-  let body: { subscription?: PushSubscriptionInput; device?: string };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ message: 'بيانات غير صالحة' }, { status: 400 });
-  }
-
-  const sub = body?.subscription;
-  if (!sub?.endpoint) {
-    return NextResponse.json({ message: 'اشتراك غير صالح' }, { status: 400 });
-  }
+  await ensureSchema();
 
   try {
     const db = getDb();
-    const { error } = await db.from('push_subscriptions').upsert(
-      {
-        endpoint: sub.endpoint,
-        user_id: userId,
-        p256dh: sub.keys?.p256dh || null,
-        auth: sub.keys?.auth || null,
-        device: body.device || 'other',
-        user_agent: request.headers.get('user-agent') || '',
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'endpoint' }
-    );
+    const { data, error } = await db
+      .from('branches')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: true });
 
     if (error) {
       if (isMissingTable(error.message)) {
-        return NextResponse.json({ ok: false, reason: MISSING_TABLE_REASON });
+        return NextResponse.json({ ok: false, reason: 'missing-table', branches: [] });
       }
-      return NextResponse.json({ message: 'تعذر حفظ الاشتراك' }, { status: 500 });
+      return NextResponse.json({ message: 'تعذر قراءة الفروع' }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      branches: (data as BranchRow[] | null)?.map(fromRow) || [],
+    });
   } catch {
-    return NextResponse.json({ ok: false, reason: 'unconfigured' });
+    return NextResponse.json({ ok: false, reason: 'unconfigured', branches: [] });
   }
 }
 
-export async function DELETE(request: Request) {
-  const maintenance = maintenanceResponse();
-  if (maintenance) return maintenance;
-  if (isPreviewEnvironment()) return NextResponse.json({ ok: false, reason: 'preview-disabled' });
+export async function PUT(request: Request) {
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ message: 'غير مسجل الدخول' }, { status: 401 });
 
-  let body: { endpoint?: string };
+  let payload: { branches?: Branch[] };
   try {
-    body = await request.json();
+    payload = await request.json();
   } catch {
     return NextResponse.json({ message: 'بيانات غير صالحة' }, { status: 400 });
   }
-  if (!body?.endpoint) return NextResponse.json({ ok: true });
 
+  const branches = Array.isArray(payload?.branches)
+    ? payload.branches.filter((b) => b && b.id && b.name)
+    : [];
+  if (branches.length === 0) {
+    return NextResponse.json({ ok: true, saved: 0 });
+  }
+
+  await ensureSchema();
   try {
     const db = getDb();
-    await db.from('push_subscriptions').delete().eq('endpoint', body.endpoint).eq('user_id', userId);
-    return NextResponse.json({ ok: true });
+    const rows = branches.map((b) => toRow(userId, b));
+    const { error } = await db.from('branches').upsert(rows, { onConflict: 'id' });
+
+    if (error) {
+      if (isMissingTable(error.message)) {
+        return NextResponse.json({ ok: false, reason: 'missing-table', saved: 0 });
+      }
+      return NextResponse.json({ message: 'تعذر حفظ الفروع في Supabase' }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, saved: rows.length, updatedAt: new Date().toISOString() });
   } catch {
-    return NextResponse.json({ ok: false, reason: 'unconfigured' });
+    return NextResponse.json({ ok: false, reason: 'unconfigured', saved: 0 });
   }
 }
