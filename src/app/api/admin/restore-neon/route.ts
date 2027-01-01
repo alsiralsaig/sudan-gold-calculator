@@ -1,3 +1,4 @@
+import { maintenanceResponse } from '../../../../lib/maintenance';
 import { isPreviewEnvironment } from '../../../../lib/databasePolicy';
 import { NextResponse } from 'next/server';
 import { currentUserId } from '../../../../lib/auth';
@@ -12,6 +13,8 @@ export const maxDuration = 60;
 const headers = { 'Cache-Control': 'no-store, private', Pragma: 'no-cache', 'X-Content-Type-Options': 'nosniff' };
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status, headers });
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   if (isPreviewEnvironment()) return fail('أدوات التصدير والاستعادة الإدارية معطّلة في Preview.', 403);
   if (!process.env.GOLD_BACKUP_ADMIN_SECRET || process.env.GOLD_BACKUP_ADMIN_SECRET.length < 32) return fail('الأداة معطّلة؛ يلزم مفتاح التصدير الإداري.', 503);
   if (request.headers.get('origin') !== new URL(request.url).origin) return fail('طلب غير مسموح.', 403);
