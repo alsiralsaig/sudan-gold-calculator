@@ -128,7 +128,7 @@ export async function PUT(request: Request) {
       if (isMissingTable(error.message)) {
         return NextResponse.json({ ok: false, reason: 'missing-table', saved: 0 });
       }
-      return NextResponse.json({ message: 'تعذر حفظ الفروع في Supabase' }, { status: 500 });
+      return NextResponse.json({ message: 'تعذر حفظ الفروع سحابياً' }, { status: 500 });
     }
 
     return NextResponse.json({ ok: true, saved: rows.length, updatedAt: new Date().toISOString() });

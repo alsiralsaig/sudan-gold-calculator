@@ -143,7 +143,7 @@ export async function subscribeToPush(): Promise<PushSubscribeResult> {
 
     const data = await res.json();
     if (data?.ok === false && data?.reason === 'missing-table') {
-      return { ok: false, reason: 'unconfigured', message: 'جدول الاشتراكات غير منشأ في Supabase' };
+      return { ok: false, reason: 'unconfigured', message: 'جدول اشتراكات الإشعارات غير متاح في قاعدة البيانات السحابية' };
     }
     return { ok: true };
   } catch {
@@ -207,7 +207,7 @@ export async function sendTestPush(): Promise<{ ok: boolean; message?: string }>
           data.reason === 'unconfigured'
             ? 'السيرفر غير مهيّأ بمفاتيح VAPID'
             : data.reason === 'missing-table'
-            ? 'جدول الاشتراكات غير منشأ في Supabase'
+            ? 'جدول اشتراكات الإشعارات غير متاح في قاعدة البيانات السحابية'
             : 'لم يصل الإشعار — تأكد من تفعيل الإشعارات على الجهاز',
       };
     }
