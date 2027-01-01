@@ -1,4 +1,3 @@
-import { writesPaused } from './maintenance';
 import { isPreviewEnvironment } from './databasePolicy';
 import webpush from 'web-push';
 import { getDb } from './db';
@@ -30,7 +29,7 @@ export type PushPayload = {
 };
 
 export function vapidPublicKey(): string | null {
-  if (writesPaused() || isPreviewEnvironment()) return null;
+  if (isPreviewEnvironment()) return null;
   return (
     process.env.VAPID_PUBLIC_KEY ||
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
@@ -94,7 +93,7 @@ export async function sendToSubscriptions(
   subscriptions: { endpoint: string; keys?: { p256dh?: string; auth?: string } }[],
   payload: PushPayload
 ): Promise<SendResult> {
-  if (writesPaused() || isPreviewEnvironment() || !ensureConfigured()) return { sent: 0, failed: 0, removed: 0 };
+  if (isPreviewEnvironment() || !ensureConfigured()) return { sent: 0, failed: 0, removed: 0 };
 
   const body = JSON.stringify(payload);
   let sent = 0;
