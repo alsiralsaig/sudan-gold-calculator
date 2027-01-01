@@ -1994,7 +1994,12 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           body: JSON.stringify(merged),
         });
         if (put.status === 503) {
-          handleServerNotConfigured();
+          const failure = await put.json().catch(() => null);
+          if (failure?.code === 'maintenance-read-only') {
+            setSyncError('الحفظ السحابي متوقف مؤقتاً للصيانة. احتفظ ببيانات جهازك ولا تمسحها؛ حاول لاحقاً.');
+          } else {
+            handleServerNotConfigured();
+          }
           return false;
         }
         if (put.status === 401) {
@@ -2101,7 +2106,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     retryAttempts.current += 1;
     setPendingSync(true);
-    setSyncError('تعذر إكمال المزامنة — سيُعاد المحاولة تلقائياً');
+    setSyncError((previous) => previous || 'تعذر إكمال المزامنة — سيُعاد المحاولة تلقائياً');
 
     const delay = Math.min(60_000, 5_000 * 2 ** Math.min(retryAttempts.current - 1, 4));
     if (retryTimer.current) clearTimeout(retryTimer.current);
