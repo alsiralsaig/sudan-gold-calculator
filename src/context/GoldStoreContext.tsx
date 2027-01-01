@@ -26,7 +26,6 @@ import {
 } from '../types';
 import { relinkExpensesOnPartnerRename } from '../core/expensePartner';
 import { mergeRecordsWithTombstones } from '../core/merge';
-import { mergeStoreName, nameStamp, nextNameStamp } from '../core/storeNameSync';
 import { DEFAULT_STORE_NAME, normalizeStoreName } from '../core/branding';
 import { permissionState, pushSupported, subscribeToPush } from '../core/systemNotify';
 import { SessionSnapshotMeta, totalRecords } from '../core/session';
@@ -348,7 +347,6 @@ const SNAPSHOT_KEY = 'gold_preswitch_snapshot_v1';
 const emptyDbPayload = (userEmail = '', storeName = '') => ({
   version: 6,
   storeName,
-  storeNameUpdatedAt: '',
   userEmail,
   purchases: [],
   sales: [],
@@ -453,7 +451,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [userEmail, setUserEmailState] = useState<string>('');
   const [storeName, setStoreNameState] = useState<string>(DEFAULT_STORE_NAME);
-  const [storeNameUpdatedAt, setStoreNameUpdatedAt] = useState('');
   const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
   const [isCloudSignedIn, setIsCloudSignedIn] = useState<boolean>(false);
@@ -567,14 +564,10 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setIsLocked(true);
         }
         if (data.userEmail && !hadSampleAccount) setUserEmailState(data.userEmail);
-        if (data.storeName && !hadSampleAccount) {
-          setStoreNameState(normalizeStoreName(data.storeName));
-          setStoreNameUpdatedAt(nameStamp(data.storeNameUpdatedAt));
-        }
+        if (data.storeName && !hadSampleAccount) setStoreNameState(normalizeStoreName(data.storeName));
         if (hadSampleAccount) {
           setUserEmailState('');
           setStoreNameState(normalizeStoreName(''));
-          setStoreNameUpdatedAt('');
           setIsCloudSignedIn(false);
         }
         if (Array.isArray(data.ratesHistory)) setRatesHistory(data.ratesHistory.slice(-200));
@@ -703,7 +696,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           pinCode,
           userEmail,
           storeName,
-          storeNameUpdatedAt,
           themeMode,
           lastSyncTime,
           isCloudSignedIn,
@@ -743,7 +735,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     pinCode,
     userEmail,
     storeName,
-    storeNameUpdatedAt,
     themeMode,
     lastSyncTime,
     isCloudSignedIn,
@@ -975,12 +966,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   /* ------------------------- الإجراءات ------------------------- */
 
   const setUserEmail = (email: string) => setUserEmailState(email.trim());
-  const setStoreName = (name: string) => {
-    const clean = normalizeStoreName(name);
-    if (clean === storeName) return;
-    setStoreNameState(clean);
-    setStoreNameUpdatedAt((previous) => nextNameStamp(previous));
-  };
+  const setStoreName = (name: string) => setStoreNameState(name.trim());
   const setThemeMode = (mode: ThemeMode) => setThemeModeState(mode);
 
   const markDeleted = useCallback((ids: string[]) => {
@@ -1635,7 +1621,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const payload = {
       version: 6,
       storeName,
-      storeNameUpdatedAt,
       userEmail,
       purchases: allPurchases,
       sales: allSales,
@@ -1658,7 +1643,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     userEmail,
     lastAccountEmail,
     storeName,
-    storeNameUpdatedAt,
     allPurchases,
     allSales,
     allExpenses,
@@ -1682,7 +1666,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setInvoiceCounters({ sale: 0, purchase: 0 });
     setTombstones({});
     setStoreNameState(DEFAULT_STORE_NAME);
-    setStoreNameUpdatedAt('');
   }, []);
 
   /** ترجيع لقطة ما قبل الخروج إلى الجهاز */
@@ -1705,10 +1688,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       }
       if (p.tombstones && typeof p.tombstones === 'object') setTombstones(p.tombstones as AppTombstones);
-      if (p.storeName) {
-        setStoreNameState(normalizeStoreName(String(p.storeName)));
-        setStoreNameUpdatedAt(nameStamp(p.storeNameUpdatedAt));
-      }
+      if (p.storeName) setStoreNameState(normalizeStoreName(String(p.storeName)));
       localStorage.removeItem(SNAPSHOT_KEY);
       setSnapshotMeta(null);
       return { ok: true, total: totalRecords(p) };
@@ -1733,7 +1713,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     () => ({
       version: 6,
       storeName,
-      storeNameUpdatedAt,
       userEmail,
       purchases: allPurchases,
       sales: allSales,
@@ -1747,7 +1726,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }),
     [
       storeName,
-      storeNameUpdatedAt,
       userEmail,
       allPurchases,
       allSales,
@@ -1813,7 +1791,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       return {
         version: 6,
-        ...mergeStoreName(local, cloud),
+        storeName: normalizeStoreName(local?.storeName || cloud?.storeName || ''),
         userEmail: local?.userEmail || cloud?.userEmail || '',
         purchases: sortRecords(purchasesMerge.items),
         sales: sortRecords(salesMerge.items),
@@ -1897,8 +1875,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     }
     if (typeof payload.storeName === 'string' && payload.storeName) {
-      setStoreNameState(normalizeStoreName(payload.storeName));
-      setStoreNameUpdatedAt(nameStamp(payload.storeNameUpdatedAt));
+      setStoreNameState(payload.storeName);
     }
   };
 
@@ -1994,12 +1971,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           body: JSON.stringify(merged),
         });
         if (put.status === 503) {
-          const failure = await put.json().catch(() => null);
-          if (failure?.code === 'maintenance-read-only') {
-            setSyncError('الحفظ السحابي متوقف مؤقتاً للصيانة. احتفظ ببيانات جهازك ولا تمسحها؛ حاول لاحقاً.');
-          } else {
-            handleServerNotConfigured();
-          }
+          handleServerNotConfigured();
           return false;
         }
         if (put.status === 401) {
@@ -2106,7 +2078,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     retryAttempts.current += 1;
     setPendingSync(true);
-    setSyncError((previous) => previous || 'تعذر إكمال المزامنة — سيُعاد المحاولة تلقائياً');
+    setSyncError('تعذر إكمال المزامنة — سيُعاد المحاولة تلقائياً');
 
     const delay = Math.min(60_000, 5_000 * 2 ** Math.min(retryAttempts.current - 1, 4));
     if (retryTimer.current) clearTimeout(retryTimer.current);
@@ -2408,7 +2380,6 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const db = {
       version: 6,
       storeName,
-      storeNameUpdatedAt,
       userEmail,
       purchases: byNewest(allPurchases),
       sales: byNewest(allSales),
@@ -2482,10 +2453,7 @@ export const GoldStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (data.tombstones && typeof data.tombstones === 'object') setTombstones(data.tombstones);
       if (data.rates && typeof data.rates === 'object') setRates((prev) => ({ ...prev, ...data.rates }));
       if (data.userEmail) setUserEmailState(String(data.userEmail));
-      if (data.storeName) {
-        setStoreNameState(normalizeStoreName(String(data.storeName)));
-        setStoreNameUpdatedAt(nameStamp(data.storeNameUpdatedAt));
-      }
+      if (data.storeName) setStoreNameState(normalizeStoreName(String(data.storeName)));
       return true;
     } catch {
       return false;
