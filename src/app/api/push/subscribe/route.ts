@@ -1,3 +1,4 @@
+import { maintenanceResponse } from '../../../../lib/maintenance';
 import { isPreviewEnvironment } from '../../../../lib/databasePolicy';
 import { NextResponse } from 'next/server';
 import { currentUserId } from '../../../../lib/auth';
@@ -25,6 +26,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   if (isPreviewEnvironment()) return NextResponse.json({ ok: false, reason: 'preview-disabled' });
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ message: 'غير مسجل الدخول' }, { status: 401 });
@@ -70,6 +73,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const maintenance = maintenanceResponse();
+  if (maintenance) return maintenance;
   if (isPreviewEnvironment()) return NextResponse.json({ ok: false, reason: 'preview-disabled' });
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ message: 'غير مسجل الدخول' }, { status: 401 });
