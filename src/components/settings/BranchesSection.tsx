@@ -110,7 +110,7 @@ export const BranchesSection: React.FC = () => {
       flash('تم تحديث بيانات الفرع');
     } else {
       addBranch(payload);
-      flash('تمت إضافة الفرع — سيُزامَن مع Supabase');
+      flash('تمت إضافة الفرع — سيُزامَن سحابياً');
     }
     setShowForm(false);
     setEditing(null);
@@ -138,7 +138,7 @@ export const BranchesSection: React.FC = () => {
             <Cloud className="w-5 h-5" />
           </div>
           <p className="text-[11px] text-slate-300 leading-relaxed">
-            الفروع تُحفظ مع بيانات حسابك وتُزامَن مع Supabase، وكل عملية (شراء/بيع/مصروف) تُسجَّل باسم
+            الفروع تُحفظ مع بيانات حسابك وتُزامَن سحابياً، وكل عملية (شراء/بيع/مصروف) تُسجَّل باسم
             الفرع النشط مع رقم فاتورة خاص بالفرع مثل{' '}
             <span className="font-mono text-amber-300">SAL-KH1-0007</span>.
           </p>

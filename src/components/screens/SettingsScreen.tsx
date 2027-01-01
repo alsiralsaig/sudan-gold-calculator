@@ -885,7 +885,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = () => {
           <div className="flex items-start gap-3">
             <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded-xl shrink-0"><Cloud className="w-5 h-5" /></div>
             <div>
-              <h4 className="font-extrabold text-sm text-emerald-300">Supabase هو النسخة الأساسية</h4>
+              <h4 className="font-extrabold text-sm text-emerald-300">الحفظ السحابي مفعّل</h4>
               <p className="text-xs text-slate-300 leading-relaxed mt-1">يتم حفظ البيانات ومزامنتها بين الأجهزة عبر حسابك فقط. لن يتم استيراد بيانات من واتساب أو من ذاكرة الهاتف حتى لا تدخل سجلات غير مطلوبة.</p>
             </div>
           </div>
@@ -897,7 +897,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = () => {
           </div>
         </div>
         <button onClick={handleTriggerSync} disabled={isSyncing} className="w-full py-3 rounded-2xl bg-emerald-500 disabled:opacity-60 text-slate-950 font-black shadow-lg shadow-emerald-500/20">
-          {isSyncing ? 'جاري المزامنة...' : 'حفظ ومزامنة البيانات على Supabase'}
+          {isSyncing ? 'جاري المزامنة...' : 'حفظ ومزامنة البيانات سحابياً'}
         </button>
 
         <div className="grid grid-cols-2 gap-2">
